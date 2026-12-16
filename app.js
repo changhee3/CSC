@@ -21,10 +21,37 @@ const groups = [
   ["동남아 음식", "볶음 요리", ["팟타이", "나시고렝"]]
 ];
 
-// 메뉴는 페이지가 열려 있는 동안 배열에 보관한다.
-const menus = groups.flatMap(([cuisine, method, names]) =>
+const defaultMenus = groups.flatMap(([cuisine, method, names]) =>
   names.map(name => ({ name, method, cuisine }))
 );
+const storageKey = "study-planner-items";
+const menus = loadMenus();
+
+function loadMenus() {
+  // 저장된 목록을 읽을 수 없으면 기본 메뉴로 시작한다.
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved) && saved.every(menu =>
+      menu && typeof menu.name === "string" &&
+      categories.method.includes(menu.method) &&
+      categories.cuisine.includes(menu.cuisine)
+    )) {
+      return saved;
+    }
+  } catch {
+    // 저장소에 접근할 수 없어도 메뉴 추천은 계속 사용할 수 있다.
+  }
+  return defaultMenus;
+}
+
+function saveMenus() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(menus));
+  } catch {
+    // 저장소에 접근할 수 없어도 현재 화면에서 메뉴를 관리한다.
+  }
+}
+
 const byId = id => document.getElementById(id);
 const filters = byId("filters");
 const result = byId("result");
@@ -97,6 +124,7 @@ function renderMenus() {
       // 이름이 같아도 이 버튼에 연결된 메뉴만 지운다.
       const index = menus.indexOf(menu);
       menus.splice(index, 1);
+      saveMenus();
       renderMenus();
       const next = menuList.children[Math.min(index, menus.length - 1)];
       (next?.querySelector("button") ?? byId("name")).focus();
@@ -129,11 +157,23 @@ byId("back").addEventListener("click", () => {
 });
 byId("menu-form").addEventListener("submit", event => {
   event.preventDefault();
+  const nameInput = byId("name");
+  const nameError = byId("name-error");
+  // 앞뒤 공백을 무시하고 음식 이름이 비었는지 확인한다.
+  if (nameInput.value.trim() === "") {
+    nameError.textContent = "음식 이름을 입력해 주세요.";
+    nameInput.setAttribute("aria-invalid", "true");
+    nameInput.focus();
+    return;
+  }
+  nameError.textContent = "";
+  nameInput.removeAttribute("aria-invalid");
   menus.push({
     name: byId("name").value,
     method: byId("method").value,
     cuisine: byId("cuisine").value
   });
+  saveMenus();
   renderMenus();
   byId("name").value = "";
   byId("name").focus();
